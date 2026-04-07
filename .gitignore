@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment variables (NEVER commit secrets)
+.env
+
+# Database files (contain scraped data / leads)
+database/*.db
+database/*.db-shm
+database/*.db-wal
+database/*.sqlite
+
+# Logs
+logs/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Debug scripts
+_debug*.js
+
+# Build artifacts
+dist/

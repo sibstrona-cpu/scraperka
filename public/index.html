@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scraperka — Leady Lokalne</title>
+  <style>
+    :root {
+      --bg: #0f0f1a; --bg2: #1a1a2e; --bg3: #16213e;
+      --accent: #e94560; --green: #27ae60; --yellow: #f39c12; --blue: #5b8fff;
+      --white: #f0f0f0; --gray: #8a8a9a; --border: #2a2a3e;
+      --font: 'Segoe UI', system-ui, sans-serif; --r: 10px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--white); min-height: 100vh; }
+    .layout { display: grid; grid-template-columns: 290px 1fr; min-height: 100vh; }
+    .sidebar { background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+    .main { padding: 24px 28px; overflow-x: hidden; }
+
+    /* Sidebar */
+    .sidebar-header { padding: 20px 18px 14px; border-bottom: 1px solid var(--border); }
+    .sidebar-header h1 { font-size: 1.35rem; font-weight: 800; color: var(--accent); letter-spacing: -0.5px; }
+    .sidebar-header p { font-size: 0.75rem; color: var(--gray); margin-top: 3px; line-height: 1.4; }
+    .form-wrap { padding: 16px 14px; border-bottom: 1px solid var(--border); }
+    .form-wrap h3 { font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--gray); margin-bottom: 10px; }
+    label { display: block; font-size: 0.77rem; color: var(--gray); margin-bottom: 3px; margin-top: 9px; }
+    label .opt { font-size: 0.68rem; opacity: .6; margin-left: 4px; }
+    label:first-of-type { margin-top: 0; }
+    input, select { width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; color: var(--white); font-size: 0.83rem; padding: 7px 10px; outline: none; transition: border-color .2s; }
+    input:focus, select:focus { border-color: var(--accent); }
+    select option { background: var(--bg3); }
+    .hint { font-size: 0.7rem; color: var(--gray); margin-top: 4px; opacity: .7; }
+
+    .toggle-row { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+    .toggle-row > label { margin: 0; color: var(--white); font-size: 0.8rem; }
+    .toggle { position: relative; width: 34px; height: 18px; cursor: pointer; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track { position: absolute; inset: 0; background: var(--border); border-radius: 18px; transition: .2s; }
+    .toggle input:checked + .toggle-track { background: var(--accent); }
+    .toggle-track::after { content: ''; position: absolute; width: 12px; height: 12px; background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: .2s; }
+    .toggle input:checked + .toggle-track::after { left: 19px; }
+
+    .btn { display: block; width: 100%; padding: 10px; background: var(--accent); border: none; border-radius: 7px; color: #fff; font-weight: 700; font-size: 0.88rem; cursor: pointer; margin-top: 13px; transition: opacity .2s; }
+    .btn:hover { opacity: .85; }
+    .btn:disabled { opacity: .4; cursor: default; }
+
+    /* History */
+    .history { flex: 1; overflow-y: auto; padding: 10px 8px; }
+    .history h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--gray); padding: 4px 8px 7px; }
+    .scan-item { padding: 9px 10px; border-radius: 7px; cursor: pointer; margin-bottom: 3px; border: 1px solid transparent; transition: background .12s; }
+    .scan-item:hover { background: var(--bg3); }
+    .scan-item.active { background: var(--bg3); border-color: var(--accent); }
+    .scan-name { font-size: 0.81rem; font-weight: 600; }
+    .scan-meta { font-size: 0.7rem; color: var(--gray); margin-top: 2px; }
+    .badge { display: inline-block; padding: 1px 6px; border-radius: 20px; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; }
+    .badge-running { background: #f39c1220; color: var(--yellow); }
+    .badge-done { background: #27ae6020; color: var(--green); }
+    .badge-error { background: #e9456020; color: var(--accent); }
+
+    /* API pills */
+    .api-pills { display: flex; gap: 5px; flex-wrap: wrap; padding: 9px 14px; border-top: 1px solid var(--border); }
+    .pill { font-size: 0.65rem; padding: 2px 7px; border-radius: 20px; font-weight: 700; }
+    .pill-on { background: #27ae6020; color: var(--green); }
+    .pill-off { background: #ffffff10; color: var(--gray); }
+    .pill-claude { background: #e9456020; color: #ff7b93; }
+
+    /* Main */
+    .page-title { font-size: 1.45rem; font-weight: 700; margin-bottom: 4px; }
+    .page-sub { color: var(--gray); font-size: 0.83rem; margin-bottom: 20px; }
+
+    /* Stats */
+    .stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; }
+    .stat { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; }
+    .stat .num { font-size: 1.8rem; font-weight: 800; line-height: 1; }
+    .stat .lbl { font-size: 0.72rem; color: var(--gray); margin-top: 3px; }
+
+    /* Progress */
+    .progress-box { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; margin-bottom: 18px; display: none; }
+    .progress-box.show { display: block; }
+    .progress-stage { font-size: 0.78rem; font-weight: 600; color: var(--yellow); margin-bottom: 6px; }
+    .progress-log { font-size: 0.77rem; color: var(--gray); max-height: 120px; overflow-y: auto; font-family: monospace; }
+    .progress-log p { margin-bottom: 2px; }
+    .progress-log p:last-child { color: var(--white); }
+
+    /* Toolbar */
+    .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .toolbar input { width: 200px; }
+    .toolbar select { width: 150px; }
+    .toolbar-r { margin-left: auto; display: flex; gap: 7px; }
+    .btn-sm { padding: 7px 13px; border: none; border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .btn-sm:hover { opacity: .8; }
+    .btn-export { background: var(--green); color: #fff; }
+    .btn-refresh { background: var(--bg3); color: var(--gray); border: 1px solid var(--border); }
+
+    /* Table */
+    .table-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
+    thead th { background: var(--bg3); padding: 10px 12px; text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.4px; color: var(--gray); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; cursor: pointer; }
+    tbody tr:hover { background: var(--bg3); }
+    tbody td { padding: 9px 12px; vertical-align: middle; }
+    .tag-no-web { color: var(--accent); font-weight: 700; font-size: 0.72rem; }
+    .tag-has-web { color: var(--green); font-size: 0.72rem; }
+    .src-chip { display: inline-block; padding: 1px 6px; border-radius: 20px; font-size: 0.67rem; background: #ffffff10; color: var(--gray); }
+    .reg-date { font-size: 0.74rem; color: var(--blue); font-weight: 600; white-space: nowrap; }
+    .contact-cell { font-size: 0.76rem; }
+    .contact-cell a { color: var(--blue); text-decoration: none; }
+    .contact-cell a:hover { text-decoration: underline; }
+    .contact-phone { display: block; white-space: nowrap; }
+    .contact-email { display: block; white-space: nowrap; font-size: 0.72rem; }
+    .contact-none { color: var(--gray); font-size: 0.7rem; opacity: .5; }
+    .contact-ai { font-size: 0.64rem; color: var(--yellow); opacity: .7; }
+    .score-cell { display: flex; align-items: center; gap: 5px; }
+    .score-n { font-weight: 700; font-size: 0.8rem; min-width: 26px; }
+    .score-bg { height: 4px; width: 50px; background: var(--border); border-radius: 2px; }
+    .score-f { height: 4px; border-radius: 2px; }
+    .score-high { background: var(--green); }
+    .score-med { background: var(--yellow); }
+    .score-low { background: var(--accent); }
+    .web-type { font-size: 0.68rem; background: #5b8fff20; color: var(--blue); padding: 1px 6px; border-radius: 20px; }
+
+    /* Status select */
+    .st-sel { font-size: 0.73rem; border: none; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-weight: 600; outline: none; }
+    .st-new { background: #ffffff12; color: var(--gray); }
+    .st-contacted { background: #5b8fff20; color: var(--blue); }
+    .st-interested { background: #f39c1220; color: var(--yellow); }
+    .st-signed { background: #27ae6020; color: var(--green); }
+    .st-rejected { background: #e9456020; color: var(--accent); }
+
+    /* Modal */
+    .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 100; display: none; align-items: center; justify-content: center; }
+    .backdrop.open { display: flex; }
+    .modal { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; width: min(600px, 95vw); max-height: 88vh; overflow-y: auto; padding: 26px; }
+    .modal-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    .modal-head h2 { font-size: 1.15rem; flex: 1; }
+    .modal-score-big { font-size: 2rem; font-weight: 900; line-height: 1; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mf label { font-size: 0.68rem; color: var(--gray); text-transform: uppercase; letter-spacing: 0.4px; }
+    .mf p { font-size: 0.85rem; margin-top: 2px; word-break: break-word; }
+    .mf.full { grid-column: 1/-1; }
+    .mf textarea { width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; color: var(--white); font-size: 0.83rem; padding: 7px 10px; resize: vertical; min-height: 55px; font-family: var(--font); outline: none; margin-top: 4px; }
+    .ai-box { background: #f39c1210; border: 1px solid #f39c1230; border-radius: 7px; padding: 10px 12px; margin-top: 8px; }
+    .ai-box .ai-lbl { font-size: 0.7rem; color: var(--yellow); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; font-weight: 700; }
+    .ai-box p { font-size: 0.84rem; color: var(--white); line-height: 1.5; }
+    .modal-actions { display: flex; gap: 9px; margin-top: 18px; }
+    .modal-actions button { flex: 1; padding: 9px; border: none; border-radius: 7px; font-weight: 600; font-size: 0.83rem; cursor: pointer; }
+    .btn-save { background: var(--accent); color: #fff; }
+    .btn-close { background: var(--bg3); color: var(--gray); border: 1px solid var(--border) !important; }
+
+    /* Empty */
+    .empty { text-align: center; padding: 50px 20px; color: var(--gray); }
+    .empty .ico { font-size: 2.8rem; margin-bottom: 10px; opacity: .35; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: 1fr 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ── SIDEBAR ── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>Scraperka</h1>
+      <p>Nowe firmy z KRS/CEIDG z kontaktem<br>Claude AI + Enricher wieloźródłowy</p>
+    </div>
+
+    <div class="form-wrap">
+      <h3>Nowy skan</h3>
+
+      <label>Branża / słowo kluczowe <span class="opt">(opcjonalne)</span></label>
+      <input id="industry" type="text" placeholder="np. mechanik, fryzjer, hydraulik...">
+      <div class="hint">Zostaw puste → szuka wszystkich nowych firm</div>
+
+      <label>Kod PKD <span class="opt">(opcjonalne)</span></label>
+      <input id="pkd" type="text" placeholder="np. 45.20, 96.02, 47.11...">
+
+      <label>Miasto <span class="opt">(opcjonalne — bez = cała Polska)</span></label>
+      <input id="city" type="text" placeholder="np. Kraków (opcjonalne)">
+
+      <label>Województwo <span class="opt">(opcjonalne)</span></label>
+      <select id="voivodeship">
+        <option value="">— cała Polska —</option>
+        <option>dolnośląskie</option><option>kujawsko-pomorskie</option>
+        <option>lubelskie</option><option>lubuskie</option>
+        <option>łódkie</option><option>małopolskie</option>
+        <option>mazowieckie</option><option>opolskie</option>
+        <option>podkarpackie</option><option>podlaskie</option>
+        <option>pomorskie</option><option>śląskie</option>
+        <option>świętokrzyskie</option><option>warmińsko-mazurskie</option>
+        <option>wielkopolskie</option><option>zachodniopomorskie</option>
+      </select>
+
+      <label>Zarejestrowane w ciągu ostatnich</label>
+      <select id="days">
+        <option value="14">14 dni</option>
+        <option value="30" selected>30 dni</option>
+        <option value="60">60 dni</option>
+        <option value="90">90 dni</option>
+        <option value="180">6 miesięcy</option>
+      </select>
+
+      <div class="toggle-row" style="margin-top:12px">
+        <label class="toggle">
+          <input type="checkbox" id="bez_strony" checked>
+          <span class="toggle-track"></span>
+        </label>
+        <label for="bez_strony">Tylko firmy BEZ strony WWW</label>
+      </div>
+
+      <button class="btn" id="btnScan">Szukaj leadów</button>
+    </div>
+
+    <div class="history" id="historyWrap">
+      <h3>Historia skanów</h3>
+      <div id="scanList"></div>
+    </div>
+
+    <div class="api-pills" id="apiPills"></div>
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <main class="main">
+    <div id="welcome">
+      <div class="page-title">Generator leadów — KRS / CEIDG</div>
+      <div class="page-sub">Prawdziwe firmy z polskich rejestrów. Enricher szuka emaili i telefonów z wielu źródeł. Claude AI ocenia i pisze notatki do kontaktu.</div>
+      <div class="empty">
+        <div class="ico">🎯</div>
+        <p>Wybierz branżę lub zostaw puste aby szukać wszystkich nowych firm. Miasto nie jest wymagane.</p>
+      </div>
+    </div>
+
+    <div id="scanView" style="display:none">
+      <div class="page-title" id="scanTitle">Wyniki</div>
+      <div class="page-sub" id="scanSub"></div>
+
+      <div class="stats-row">
+        <div class="stat"><div class="num" id="sTotal">0</div><div class="lbl">Wszystkich leadów</div></div>
+        <div class="stat"><div class="num" id="sContact" style="color:var(--green)">0</div><div class="lbl">Z kontaktem (tel/email)</div></div>
+        <div class="stat"><div class="num" id="sPhone" style="color:var(--blue)">0</div><div class="lbl">Z telefonem</div></div>
+        <div class="stat"><div class="num" id="sEmail" style="color:var(--blue)">0</div><div class="lbl">Z emailem</div></div>
+        <div class="stat"><div class="num" id="sHigh" style="color:var(--yellow)">0</div><div class="lbl">Score ≥70 (priorytet)</div></div>
+        <div class="stat"><div class="num" id="sBez" style="color:var(--accent)">0</div><div class="lbl">Bez strony WWW</div></div>
+      </div>
+
+      <div class="progress-box" id="progressBox">
+        <div class="progress-stage" id="progressStage">Trwa skanowanie...</div>
+        <div class="progress-log" id="progressLog"></div>
+      </div>
+
+      <div class="toolbar">
+        <input type="text" id="searchQ" placeholder="Szukaj nazwy, NIP, miasta...">
+        <select id="filterSt">
+          <option value="">Wszystkie statusy</option>
+          <option value="new">Nowe</option>
+          <option value="contacted">Skontaktowane</option>
+          <option value="interested">Zainteresowane</option>
+          <option value="signed">Podpisane</option>
+          <option value="rejected">Odrzucone</option>
+        </select>
+        <select id="filterWeb">
+          <option value="">Wszystkie</option>
+          <option value="0">Bez strony</option>
+          <option value="1">Ze stroną</option>
+        </select>
+        <select id="filterContact">
+          <option value="">Kontakt: dowolny</option>
+          <option value="has">Z telefonem lub emailem</option>
+          <option value="phone">Z telefonem</option>
+          <option value="email">Z emailem</option>
+          <option value="both">Z telefonem I emailem</option>
+          <option value="none">Bez kontaktu</option>
+        </select>
+        <select id="filterScore">
+          <option value="">Dowolny score</option>
+          <option value="70">Score ≥70</option>
+          <option value="50">Score ≥50</option>
+        </select>
+        <div class="toolbar-r">
+          <button class="btn-sm btn-refresh" id="btnRefresh">Odśwież</button>
+          <button class="btn-sm btn-export" id="btnExport">Excel</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Nazwa firmy</th>
+              <th>Miasto</th>
+              <th>Branża</th>
+              <th>Data rej.</th>
+              <th>Telefon / Email</th>
+              <th>WWW</th>
+              <th>Score</th>
+              <th>Źródło</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="leadsBody"></tbody>
+        </table>
+        <div id="emptyMsg" class="empty" style="display:none">
+          <div class="ico">📭</div>
+          <p>Brak wyników dla wybranych filtrów.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ── MODAL ── -->
+<div class="backdrop" id="modal">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="mName">—</h2>
+        <div style="color:var(--gray);font-size:.8rem;margin-top:3px" id="mSub">—</div>
+      </div>
+      <div style="text-align:right">
+        <div class="modal-score-big" id="mScoreNum">—</div>
+        <div style="font-size:.7rem;color:var(--gray)">score AI</div>
+      </div>
+    </div>
+
+    <div class="modal-grid">
+      <div class="mf"><label>NIP</label><p id="mNip">—</p></div>
+      <div class="mf"><label>KRS</label><p id="mKrs">—</p></div>
+      <div class="mf"><label>REGON</label><p id="mRegon">—</p></div>
+      <div class="mf"><label>Data rejestracji</label><p id="mReg" style="color:var(--blue);font-weight:700">—</p></div>
+      <div class="mf"><label>Forma prawna</label><p id="mForm">—</p></div>
+      <div class="mf"><label>Branża / PKD</label><p id="mIndustry">—</p></div>
+      <div class="mf full"><label>Adres</label><p id="mAddr">—</p></div>
+      <div class="mf"><label>Telefon</label><p id="mPhone">—</p></div>
+      <div class="mf"><label>Email</label><p id="mEmail">—</p></div>
+      <div class="mf full"><label>Strona WWW</label><p id="mWeb">—</p></div>
+      <div class="mf full"><label>Źródło danych</label><p id="mSrc" style="color:var(--gray)">—</p></div>
+    </div>
+
+    <div class="ai-box" id="aiBox" style="display:none">
+      <div class="ai-lbl">Analiza Claude AI</div>
+      <p id="mAiNotes">—</p>
+      <div style="margin-top:6px;font-size:.75rem;color:var(--gray)">Rekomendowany typ strony: <span id="mWebType" style="color:var(--blue)">—</span></div>
+    </div>
+
+    <div class="modal-grid" style="margin-top:14px">
+      <div class="mf full">
+        <label>Status kontaktu</label>
+        <select id="mStatus" style="margin-top:5px;width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--white);border-radius:6px;padding:7px 10px;font-size:.83rem;">
+          <option value="new">Nowy</option>
+          <option value="contacted">Skontaktowany</option>
+          <option value="interested">Zainteresowany</option>
+          <option value="signed">Podpisany</option>
+          <option value="rejected">Odrzucony</option>
+        </select>
+      </div>
+      <div class="mf full">
+        <label>Notatki</label>
+        <textarea id="mNotes" placeholder="Notatki o kontakcie..."></textarea>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-save" id="btnSave">Zapisz</button>
+      <button class="btn-close" id="btnClose">Zamknij</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const API = '/api';
+let scanId = null;
+let allLeads = [];
+let streamSource = null;
+let pollTimer = null;
+let activeLead = null;
+let progressLines = [];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+const ST_CLASS = { new:'st-new', contacted:'st-contacted', interested:'st-interested', signed:'st-signed', rejected:'st-rejected' };
+const ST_LABEL = { new:'Nowy', contacted:'Skontaktowany', interested:'Zainteresowany', signed:'Podpisany', rejected:'Odrzucony' };
+
+// ── API ───────────────────────────────────────────────────────────────────────
+async function api(path, opts={}) {
+  const r = await fetch(API + path, opts);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+// ── System status ─────────────────────────────────────────────────────────────
+async function loadStatus() {
+  try {
+    const s = await api('/system/status');
+    const el = $('apiPills');
+    el.innerHTML = [
+      ['Claude AI', s.claude, true],
+      ['Enricher', true, false],
+      ['Google', s.google_places, false],
+      ['CEIDG API', s.ceidg, false],
+      ['KRS', s.krs, false],
+    ].map(([n, on, isClaude]) =>
+      `<span class="pill ${on ? (isClaude ? 'pill-claude' : 'pill-on') : 'pill-off'}">${on ? '✓' : '○'} ${n}</span>`
+    ).join('');
+  } catch {}
+}
+
+// ── History ───────────────────────────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const scans = await api('/scans');
+    const el = $('scanList');
+    if (!scans.length) { el.innerHTML = '<p style="color:#8a8a9a;font-size:.75rem;padding:0 8px">Brak skanów</p>'; return; }
+    el.innerHTML = scans.map(s => {
+      const lbl = [s.industry, s.city || s.voivodeship].filter(Boolean).join(' / ') || 'Wszystkie branże';
+      const dt = new Date(s.created_at).toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+      return `<div class="scan-item ${s.id==scanId?'active':''}" data-id="${s.id}">
+        <div class="scan-name">${esc(lbl)}</div>
+        <div class="scan-meta">${dt} · ${s.lead_count||0} leadów · <span class="badge badge-${s.status}">${s.status}</span></div>
+      </div>`;
+    }).join('');
+    el.querySelectorAll('.scan-item').forEach(el => el.onclick = () => openScan(+el.dataset.id));
+  } catch {}
+}
+
+// ── Start scan ────────────────────────────────────────────────────────────────
+$('btnScan').onclick = async () => {
+  const body = {
+    industry: $('industry').value.trim(),
+    pkd: $('pkd').value.trim(),
+    city: $('city').value.trim(),
+    voivodeship: $('voivodeship').value,
+    days: +$('days').value,
+    bez_strony: $('bez_strony').checked,
+  };
+
+  if (!body.industry && !body.pkd && !body.city && !body.voivodeship) {
+    // Allowed — search all new companies
+  }
+
+  $('btnScan').disabled = true;
+  $('btnScan').textContent = 'Szukam...';
+
+  try {
+    const { scan_id } = await api('/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    await loadHistory();
+    openScan(scan_id);
+    startStream(scan_id);
+  } catch (err) {
+    alert('Błąd: ' + err.message);
+  } finally {
+    $('btnScan').disabled = false;
+    $('btnScan').textContent = 'Szukaj leadów';
+  }
+};
+
+// ── Open scan ─────────────────────────────────────────────────────────────────
+async function openScan(id) {
+  scanId = id;
+  $('welcome').style.display = 'none';
+  $('scanView').style.display = 'block';
+  await loadScanData(id);
+  await loadHistory();
+}
+
+async function loadScanData(id) {
+  try {
+    const [scan, leads, stats] = await Promise.all([
+      api(`/scan/${id}`),
+      api(`/scan/${id}/leads`),
+      api(`/scan/${id}/stats`),
+    ]);
+
+    const lbl = [scan.industry, scan.city || (scan.voivodeship ? 'woj. '+scan.voivodeship : '')].filter(Boolean).join(' / ') || 'Wszystkie branże · cała Polska';
+    $('scanTitle').textContent = lbl;
+    $('scanSub').textContent = `${new Date(scan.created_at).toLocaleString('pl-PL')} · ${scan.days||60} dni · ${scan.status}`;
+
+    $('sTotal').textContent = stats.total;
+    $('sContact').textContent = stats.z_kontaktem || 0;
+    $('sPhone').textContent = stats.z_telefonem || 0;
+    $('sEmail').textContent = stats.z_emailem;
+    $('sHigh').textContent = stats.high_score || 0;
+    $('sBez').textContent = stats.bez_strony;
+
+    allLeads = leads;
+    renderLeads();
+
+    if (scan.status === 'running') {
+      showProgress(scan.log || []);
+    } else if (scan.log?.length) {
+      showProgress(scan.log);
+    } else {
+      $('progressBox').classList.remove('show');
+    }
+  } catch {}
+}
+
+// ── Stream ────────────────────────────────────────────────────────────────────
+function startStream(id) {
+  if (streamSource) { streamSource.close(); streamSource = null; }
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  progressLines = [];
+
+  const es = new EventSource(API + `/scan/${id}/stream`);
+  streamSource = es;
+
+  es.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.log?.length) showProgress(d.log, true);
+    if (d.status === 'done' || d.status === 'error') {
+      es.close(); streamSource = null;
+      loadScanData(id); loadHistory();
+    }
+  };
+  es.onerror = () => {
+    es.close(); streamSource = null;
+    // Fallback polling
+    pollTimer = setInterval(async () => {
+      const s = await api(`/scan/${id}`).catch(() => null);
+      if (!s) return;
+      if (s.log?.length) showProgress(s.log);
+      if (s.status === 'done' || s.status === 'error') {
+        clearInterval(pollTimer); pollTimer = null;
+        loadScanData(id); loadHistory();
+      }
+    }, 2500);
+  };
+}
+
+function showProgress(lines, append=false) {
+  if (!append) progressLines = [];
+  progressLines.push(...lines);
+  if (progressLines.length > 80) progressLines = progressLines.slice(-80);
+  $('progressBox').classList.add('show');
+  $('progressLog').innerHTML = progressLines.map(l => `<p>${esc(l)}</p>`).join('');
+  $('progressLog').scrollTop = $('progressLog').scrollHeight;
+  // Detect current stage
+  const last = progressLines[progressLines.length - 1] || '';
+  if (last.includes('Wzbogacanie') || last.includes('kontakt')) $('progressStage').textContent = '🔍 Szukam danych kontaktowych...';
+  else if (last.includes('Claude') || last.includes('AI')) $('progressStage').textContent = '🤖 Claude AI analizuje firmy...';
+  else if (last.includes('KRS') || last.includes('CEIDG')) $('progressStage').textContent = '📋 Pobieranie danych z rejestrów...';
+  else if (last.includes('Zapisano') || last.includes('Gotowe')) $('progressStage').textContent = '✅ Zakończono!';
+  else $('progressStage').textContent = '⏳ Trwa skanowanie...';
+}
+
+// ── Render leads ──────────────────────────────────────────────────────────────
+function renderLeads() {
+  const q = $('searchQ').value.toLowerCase();
+  const stF = $('filterSt').value;
+  const webF = $('filterWeb').value;
+  const contactF = $('filterContact').value;
+  const scoreF = +$('filterScore').value || 0;
+
+  const filtered = allLeads.filter(l => {
+    if (q && !`${l.name} ${l.nip} ${l.city} ${l.industry} ${l.phone} ${l.email}`.toLowerCase().includes(q)) return false;
+    if (stF && l.contact_status !== stF) return false;
+    if (webF !== '' && String(l.has_website) !== webF) return false;
+    if (scoreF && (l.ai_score || 0) < scoreF) return false;
+    if (contactF === 'has' && !l.phone && !l.email) return false;
+    if (contactF === 'phone' && !l.phone) return false;
+    if (contactF === 'email' && !l.email) return false;
+    if (contactF === 'both' && (!l.phone || !l.email)) return false;
+    if (contactF === 'none' && (l.phone || l.email)) return false;
+    return true;
+  });
+
+  const body = $('leadsBody');
+  $('emptyMsg').style.display = filtered.length ? 'none' : 'block';
+  if (!filtered.length) { body.innerHTML = ''; return; }
+
+  body.innerHTML = filtered.map((l, i) => {
+    const sc = l.ai_score || 0;
+    const scClass = sc >= 70 ? 'score-high' : sc >= 50 ? 'score-med' : 'score-low';
+    const scColor = sc >= 70 ? 'var(--green)' : sc >= 50 ? 'var(--yellow)' : 'var(--accent)';
+
+    // Contact cell: phone + email
+    let contactHtml = '';
+    if (l.phone) {
+      contactHtml += `<a href="tel:${esc(l.phone)}" class="contact-phone" title="Zadzwoń">📞 ${esc(l.phone)}</a>`;
+    }
+    if (l.email) {
+      const isAiSuggested = l.email_source === 'ai_suggested';
+      contactHtml += `<a href="mailto:${esc(l.email)}" class="contact-email" title="${isAiSuggested ? 'Sugerowany przez AI' : 'Email'}">✉️ ${esc(l.email)}${isAiSuggested ? ' <span class="contact-ai">(AI)</span>' : ''}</a>`;
+    }
+    if (!l.phone && !l.email) {
+      contactHtml = '<span class="contact-none">brak kontaktu</span>';
+    }
+
+    // Registration date with "days ago"
+    let regDateHtml = '—';
+    if (l.reg_date) {
+      const daysAgo = Math.floor((Date.now() - new Date(l.reg_date).getTime()) / 86400000);
+      const fresh = daysAgo <= 30 ? ' 🔥' : daysAgo <= 60 ? ' ✨' : '';
+      regDateHtml = `<span class="reg-date">${esc(l.reg_date)}${fresh}</span>`;
+      if (daysAgo > 0 && daysAgo < 365) {
+        regDateHtml += `<br><span style="font-size:.65rem;color:var(--gray)">${daysAgo}d temu</span>`;
+      }
+    }
+
+    return `<tr data-id="${l.id}">
+      <td style="color:var(--gray)">${i+1}</td>
+      <td><strong>${esc(l.name)}</strong>${l.nip ? `<br><span style="font-size:.68rem;color:var(--gray)">NIP: ${esc(l.nip)}</span>` : ''}</td>
+      <td>${esc(l.city||'—')}</td>
+      <td style="font-size:.76rem">${esc(l.industry||l.pkd_code||'—')}</td>
+      <td>${regDateHtml}</td>
+      <td class="contact-cell">${contactHtml}</td>
+      <td>${l.has_website ? '<span class="tag-has-web">✓</span>' : '<span class="tag-no-web">✗</span>'}</td>
+      <td>
+        <div class="score-cell">
+          <span class="score-n" style="color:${scColor}">${sc||'—'}</span>
+          <div class="score-bg"><div class="score-f ${scClass}" style="width:${sc}%"></div></div>
+        </div>
+      </td>
+      <td><span class="src-chip">${esc(l.source||'—')}</span></td>
+      <td>
+        <select class="st-sel ${ST_CLASS[l.contact_status]||'st-new'}" data-lid="${l.id}" onclick="event.stopPropagation()">
+          ${Object.entries(ST_LABEL).map(([v,t])=>`<option value="${v}" ${l.contact_status===v?'selected':''}>${t}</option>`).join('')}
+        </select>
+      </td>
+    </tr>`;
+  }).join('');
+
+  body.querySelectorAll('tr').forEach(row => {
+    row.onclick = () => { const l = allLeads.find(x=>x.id==row.dataset.id); if(l) openModal(l); };
+  });
+
+  body.querySelectorAll('.st-sel').forEach(sel => {
+    sel.onchange = async () => {
+      const lid = +sel.dataset.lid;
+      const status = sel.value;
+      sel.className = `st-sel ${ST_CLASS[status]||'st-new'}`;
+      await api(`/lead/${lid}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,notes:''})}).catch(()=>{});
+      const l = allLeads.find(x=>x.id===lid);
+      if (l) l.contact_status = status;
+      refreshStats();
+    };
+  });
+}
+
+async function refreshStats() {
+  const s = await api(`/scan/${scanId}/stats`).catch(()=>null);
+  if (!s) return;
+  $('sTotal').textContent = s.total;
+  $('sContact').textContent = s.z_kontaktem||0;
+  $('sPhone').textContent = s.z_telefonem||0;
+  $('sEmail').textContent = s.z_emailem;
+  $('sHigh').textContent = s.high_score||0;
+  $('sBez').textContent = s.bez_strony;
+}
+
+['searchQ','filterSt','filterWeb','filterContact','filterScore'].forEach(id => $(id).oninput = renderLeads);
+$('btnRefresh').onclick = () => scanId && loadScanData(scanId);
+$('btnExport').onclick = () => { if (scanId) window.location.href = API + `/scan/${scanId}/export`; };
+
+// ── Modal ─────────────────────────────────────────────────────────────────────
+function openModal(l) {
+  activeLead = l;
+  const sc = l.ai_score || 0;
+  const scColor = sc >= 70 ? 'var(--green)' : sc >= 50 ? 'var(--yellow)' : 'var(--accent)';
+  $('mName').textContent = l.name;
+  $('mSub').textContent = [l.industry||l.pkd_code, l.city, l.voivodeship ? 'woj. '+l.voivodeship : ''].filter(Boolean).join(' · ') || '—';
+  $('mScoreNum').textContent = sc || '?';
+  $('mScoreNum').style.color = scColor;
+  $('mNip').textContent = l.nip || '—';
+  $('mKrs').textContent = l.krs || '—';
+  $('mRegon').textContent = l.regon || '—';
+  $('mReg').textContent = l.reg_date || '—';
+  $('mForm').textContent = l.form || '—';
+  $('mIndustry').textContent = [l.industry, l.pkd_code ? `(${l.pkd_code})` : ''].filter(Boolean).join(' ') || '—';
+  $('mAddr').textContent = [l.address, l.city, l.voivodeship].filter(Boolean).join(', ') || '—';
+  $('mPhone').innerHTML = l.phone
+    ? `<a href="tel:${esc(l.phone)}" style="color:var(--green);font-weight:700;font-size:1rem">📞 ${esc(l.phone)}</a>`
+    : '<span style="color:var(--gray)">brak</span>';
+  $('mEmail').innerHTML = l.email
+    ? `<a href="mailto:${esc(l.email)}" style="color:var(--blue);font-weight:600">✉️ ${esc(l.email)}</a>${l.email_source === 'ai_suggested' ? ' <span style="font-size:.7rem;color:var(--yellow)">(sugerowany przez AI)</span>' : ''}`
+    : '<span style="color:var(--gray)">brak</span>';
+  $('mWeb').innerHTML = l.website
+    ? `<a href="${esc(l.website)}" target="_blank" rel="noopener" style="color:var(--blue)">${esc(l.website)}</a>`
+    : '<span style="color:var(--accent)">Brak strony (zweryfikowane)</span>';
+  $('mSrc').textContent = l.source || '—';
+
+  if (l.ai_notes) {
+    $('aiBox').style.display = 'block';
+    $('mAiNotes').textContent = l.ai_notes;
+    $('mWebType').textContent = l.website_type || '—';
+  } else {
+    $('aiBox').style.display = 'none';
+  }
+
+  $('mStatus').value = l.contact_status || 'new';
+  $('mNotes').value = l.notes || '';
+  $('modal').classList.add('open');
+}
+
+$('btnClose').onclick = () => $('modal').classList.remove('open');
+$('modal').onclick = e => { if (e.target === $('modal')) $('modal').classList.remove('open'); };
+
+$('btnSave').onclick = async () => {
+  if (!activeLead) return;
+  await api(`/lead/${activeLead.id}/status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:$('mStatus').value,notes:$('mNotes').value})}).catch(()=>{});
+  activeLead.contact_status = $('mStatus').value;
+  activeLead.notes = $('mNotes').value;
+  renderLeads(); refreshStats();
+  $('modal').classList.remove('open');
+};
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+loadHistory();
+loadStatus();
+</script>
+</body>
+</html>
